@@ -127,6 +127,61 @@ def create_app(test_config=None):
             return jsonify({"error": "User not found"}), 404
         return jsonify(user.to_dict()), 200
 
+    @app.route("/users/<int:user_id>", methods=["PUT"])
+    def update_user(user_id):
+        user = db.session.get(User, user_id)
+        if not user:
+            return jsonify({"error": "User not found"}), 404
+
+        data = request.get_json(silent=True)
+        cleaned, error = validate_user_payload(data)
+        if error:
+            message, status = error
+            return jsonify({"error": message}), status
+
+        conflict = User.query.filter(
+            User.email == cleaned["email"], User.id != user_id
+        ).first()
+        if conflict:
+            return jsonify({"error": "A user with this email already exists"}), 409
+
+        user.name = cleaned["name"]
+        user.email = cleaned["email"]
+        if "age" in data:
+            user.age = cleaned["age"]
+        if "role" in data:
+            user.role = cleaned["role"]
+
+        db.session.commit()
+        return jsonify(user.to_dict()), 200
+
+    @app.route("/users/<int:user_id>", methods=["DELETE"])
+    def delete_user(user_id):
+        user = db.session.get(User, user_id)
+        if not user:
+            return jsonify({"error": "User not found"}), 404
+
+        db.session.delete(user)
+        db.session.commit()
+        return jsonify({"message": "User deleted successfully", "id": user_id}), 200
+
+    @app.errorhandler(400)
+    def handle_bad_request(_error):
+        return jsonify({"error": "Bad request"}), 400
+
+    @app.errorhandler(404)
+    def handle_not_found(_error):
+        return jsonify({"error": "Resource not found"}), 404
+
+    @app.errorhandler(405)
+    def handle_method_not_allowed(_error):
+        return jsonify({"error": "Method not allowed"}), 405
+
+    @app.errorhandler(500)
+    def handle_internal_error(_error):
+        db.session.rollback()
+        return jsonify({"error": "Internal server error"}), 500
+
     return app
 
 
